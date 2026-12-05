@@ -8,6 +8,7 @@ import { createRateLimit } from "../middleware/rate-limit.ts";
 export const supportRouter = Router();
 
 const supportRateLimit = createRateLimit({
+  scope: "support:support",
   windowMs: 15 * 60 * 1_000,
   max: 5,
   message: "Too many support requests. Please try again later.",

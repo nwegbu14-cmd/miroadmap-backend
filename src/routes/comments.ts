@@ -15,11 +15,13 @@ import { createRateLimit } from "../middleware/rate-limit.ts";
 export const commentsRouter = Router();
 const activeRoles = requireRoles("USER", "MODERATOR", "ADMIN", "SUPER_ADMIN");
 const actionLimit = createRateLimit({
+  scope: "comments:action",
   windowMs: 10 * 60 * 1_000,
   max: 30,
   message: "Too many comment actions. Please wait and try again.",
 });
 const reportLimit = createRateLimit({
+  scope: "comments:report",
   windowMs: 60 * 60 * 1_000,
   max: 10,
   message: "Too many reports. Please wait before submitting another.",

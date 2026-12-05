@@ -15,6 +15,7 @@ export const roadmapAiRouter = Router({ mergeParams: true });
 
 const activeUser = requireRoles("USER", "MODERATOR", "ADMIN", "SUPER_ADMIN");
 const aiMessageLimit = createRateLimit({
+  scope: "roadmap-ai:aiMessage",
   windowMs: 5 * 60_000,
   max: 12,
   message: "Too many AI requests. Wait a few minutes and try again.",

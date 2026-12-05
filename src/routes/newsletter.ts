@@ -41,11 +41,13 @@ export const newsletterRouter = Router();
 export const adminNewsletterRouter = Router();
 
 const subscribeRateLimit = createRateLimit({
+  scope: "newsletter:subscribe",
   windowMs: 15 * 60 * 1_000,
   max: 5,
   message: "Too many subscription attempts. Please try again later.",
 });
 const tokenRateLimit = createRateLimit({
+  scope: "newsletter:token",
   windowMs: 15 * 60 * 1_000,
   max: 60,
   message: "Too many requests. Please try again later.",

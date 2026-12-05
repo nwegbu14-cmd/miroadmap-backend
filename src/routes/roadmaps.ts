@@ -49,6 +49,7 @@ export const roadmapsRouter = Router();
 
 const activeRoles = requireRoles("USER", "MODERATOR", "ADMIN", "SUPER_ADMIN");
 const viewRateLimit = createRateLimit({
+  scope: "roadmaps:view",
   windowMs: 15 * 60 * 1_000,
   max: 120,
   message: "Too many roadmap view requests. Please try again later.",
@@ -71,14 +72,20 @@ function validHttpUrl(value: string): boolean {
 }
 
 function validInlineImage(value: string): boolean {
-  return value.length <= 650_000 && /^data:image\/(?:jpeg|png|webp|bmp);base64,/i.test(value);
+  if (value.length > 650_000) return false;
+  const header = /^data:(image\/(?:jpeg|png|webp));base64,/i.exec(value);
+  if (!header) return false;
+  try {
+    decodeRoadmapImage(value.slice(header[0].length), header[1]!.toLowerCase());
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-function validAssetUrl(value: string, kind: RoadmapAssetInput["kind"]): boolean {
-  return validHttpUrl(value) || (kind === "image" && validInlineImage(value));
-}
+const invalidImage = Symbol("invalid inline image");
 
-function parseTask(value: unknown, fallbackId: string): string | RoadmapTaskInput | null {
+function parseTask(value: unknown, fallbackId: string): string | RoadmapTaskInput | null | typeof invalidImage {
   if (typeof value === "string") {
     const title = text(value);
     return title ? title.slice(0, 240) : null;
@@ -102,21 +109,24 @@ function parseTask(value: unknown, fallbackId: string): string | RoadmapTaskInpu
         return [label ? { url, label } : url];
       }).slice(0, 20)
     : [];
-  const assets: RoadmapAssetInput[] = Array.isArray(source.assets)
-    ? source.assets.flatMap((asset, index) => {
-        if (!asset || typeof asset !== "object") return [];
-        const candidate = asset as Record<string, unknown>;
-        const url = text(candidate.url);
-        const kind: RoadmapAssetInput["kind"] = candidate.kind === "video" ? "video" : "image";
-        if (!validAssetUrl(url, kind)) return [];
-        return [{
-          id: text(candidate.id) || `${fallbackId}-asset-${index + 1}`,
-          label: text(candidate.label).slice(0, 160) || "Supporting asset",
-          url,
-          kind,
-        }];
-      }).slice(0, 20)
-    : [];
+  const assets: RoadmapAssetInput[] = [];
+  if (Array.isArray(source.assets)) {
+    for (const [index, asset] of source.assets.entries()) {
+      if (!asset || typeof asset !== "object") continue;
+      const url = text(asset.url);
+      const kind = asset.kind === "video" ? "video" : "image";
+      if (/^data:/i.test(url)) {
+        if (kind !== "image" || !validInlineImage(url)) return invalidImage;
+      } else if (!validHttpUrl(url)) continue;
+      assets.push({
+        id: text(asset.id) || `${fallbackId}-asset-${index + 1}`,
+        label: text(asset.label).slice(0, 160) || "Supporting asset",
+        url,
+        kind,
+      });
+      if (assets.length === 20) break;
+    }
+  }
 
   const required = source.required !== false;
   return {
@@ -154,12 +164,15 @@ export function parseRoadmapInput(value: unknown): CreateRoadmapInput | string {
     const step = rawStep as Record<string, unknown>;
     const stepTitle = text(step.title).slice(0, 160);
     if (!stepTitle) return `Step ${stepIndex + 1} needs a title`;
-    const checklist = Array.isArray(step.checklist)
-      ? step.checklist.flatMap((task, taskIndex) => {
-          const parsed = parseTask(task, `step-${stepIndex + 1}-task-${taskIndex + 1}`);
-          return parsed ? [parsed] : [];
-        }).slice(0, 100)
-      : [];
+    const checklist: RoadmapStepInput["checklist"] = [];
+    if (Array.isArray(step.checklist)) {
+      for (const [taskIndex, task] of step.checklist.entries()) {
+        const parsed = parseTask(task, `step-${stepIndex + 1}-task-${taskIndex + 1}`);
+        if (parsed === invalidImage) return `Step ${stepIndex + 1}, task ${taskIndex + 1}: replace the invalid inline image with a JPEG, PNG, or WebP upload`;
+        if (parsed) checklist.push(parsed);
+        if (checklist.length === 100) break;
+      }
+    }
     if (checklist.length === 0) return `Step ${stepIndex + 1} needs at least one task`;
     steps.push({
       id: stepIndex + 1,
@@ -180,7 +193,7 @@ export function parseRoadmapInput(value: unknown): CreateRoadmapInput | string {
     (total, step) => total + step.checklist.reduce((stepTotal, item) => {
       if (typeof item === "string") return stepTotal;
       return stepTotal + item.assets.reduce(
-        (assetTotal, asset) => assetTotal + (asset.url.startsWith("data:image/") ? asset.url.length : 0),
+        (assetTotal, asset) => assetTotal + (/^data:image\//i.test(asset.url) ? asset.url.length : 0),
         0,
       );
     }, 0),

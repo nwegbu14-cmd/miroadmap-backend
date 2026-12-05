@@ -21,11 +21,13 @@ export const roadmapCommentsRouter = Router({ mergeParams: true });
 
 const activeRoles = requireRoles("USER", "MODERATOR", "ADMIN", "SUPER_ADMIN");
 const readLimit = createRateLimit({
+  scope: "roadmap-comments:read",
   windowMs: 15 * 60 * 1_000,
   max: 180,
   message: "Too many comment requests. Please try again later.",
 });
 const postLimit = createRateLimit({
+  scope: "roadmap-comments:post",
   windowMs: 10 * 60 * 1_000,
   max: 12,
   message: "You are commenting too quickly. Please wait and try again.",

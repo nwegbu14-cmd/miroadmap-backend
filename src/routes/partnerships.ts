@@ -28,11 +28,13 @@ export const partnershipsRouter = Router();
 export const adminPartnershipsRouter = Router();
 
 const startRateLimit = createRateLimit({
+  scope: "partnerships:start",
   windowMs: 15 * 60 * 1_000,
   max: 5,
   message: "Too many requests. Please try again later.",
 });
 const inquiryRateLimit = createRateLimit({
+  scope: "partnerships:inquiry",
   windowMs: 15 * 60 * 1_000,
   max: 20,
   message: "Too many requests. Please try again later.",

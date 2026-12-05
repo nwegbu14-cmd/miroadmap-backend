@@ -20,12 +20,14 @@ const storyShareChannels = new Set([
 ]);
 
 const shareRateLimit = createRateLimit({
+  scope: "stories:share",
   windowMs: 15 * 60 * 1_000,
   max: 30,
   message: "Too many share requests. Please try again later.",
 });
 
 const viewRateLimit = createRateLimit({
+  scope: "stories:view",
   windowMs: 15 * 60 * 1_000,
   max: 120,
   message: "Too many story view requests. Please try again later.",

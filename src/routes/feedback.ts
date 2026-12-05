@@ -7,6 +7,7 @@ import { createRateLimit } from "../middleware/rate-limit.ts";
 export const feedbackRouter = Router();
 
 const feedbackRateLimit = createRateLimit({
+  scope: "feedback:feedback",
   windowMs: 15 * 60 * 1_000,
   max: 5,
   message: "Too many feedback submissions. Please try again later.",

@@ -32,6 +32,18 @@ function firstTask(input: CreateRoadmapInput): RoadmapTaskInput {
   return task;
 }
 
+test("inline roadmap images use the upload decoder before draft persistence", () => {
+  const image = "data:image/png;base64,iVBORw0KGgo=";
+  const input = parseTaskLinks([]);
+  const task = firstTask(input);
+  task.assets = [{ id: "image", kind: "image", label: "Image", url: image }];
+  assert.notEqual(typeof parseRoadmapInput(input), "string");
+  for (const url of [image.replace("png", "jpeg"), image + "!", image.replace("png", "bmp"), image + "A".repeat(650_000)]) {
+    task.assets[0]!.url = url;
+    assert.match(String(parseRoadmapInput(input)), /invalid inline image/);
+  }
+});
+
 test("official links preserve legacy URLs and optional names in snapshots and resource rows", () => {
   const input = parseTaskLinks([
     " https://example.com/legacy ",
