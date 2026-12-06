@@ -32,7 +32,7 @@ test("missing mail settings, local URLs, test keys and the rate-limit switch are
     PUBLIC_SITE_URL: undefined,
     FRONTEND_URL: "http://localhost:3000",
     DISABLE_RATE_LIMITS: "1",
-    STRIPE_SECRET_KEY: "sk_test_x",
+    STRIPE_SECRET_KEY: "rk_test_x",
   });
   assert.equal(warnings.length, 6);
   assert.ok(warnings.some((w) => w.startsWith("SMTP_HOST")));

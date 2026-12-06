@@ -137,7 +137,7 @@ export async function createStripeCheckoutSession(input: {
   return { url: checkout.url, sessionId: checkout.id };
 }
 
-export async function createStripePortalSession(userId: string, returnBaseUrl?: string) {
+export async function getPortalCustomerId(userId: string) {
   if (!stripeConfigured()) throw new BillingProviderError("Stripe is not configured", 503);
   await connectDatabase();
   const subscription = await db.orm.public.Subscription
@@ -147,11 +147,7 @@ export async function createStripePortalSession(userId: string, returnBaseUrl?: 
     throw new BillingProviderError("No Stripe billing profile exists for this account yet", 404);
   }
 
-  const portal = await getStripe().billingPortal.sessions.create({
-    customer: subscription.providerCustomerId,
-    return_url: `${returnBaseUrl || getConfig().frontendUrl}/user-dashboard/settings/manage-subscriptions`,
-  });
-  return { url: portal.url };
+  return subscription.providerCustomerId;
 }
 
 export async function getStripeCheckoutStatus(userId: string, sessionId: string) {

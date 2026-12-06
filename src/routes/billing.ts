@@ -1,4 +1,7 @@
-import { Router, type NextFunction, type Request, type Response } from "express";
+import { Router, type NextFunction, type Request, type RequestHandler, type Response } from "express";
+import Stripe from "stripe";
+import { getStripe, openBillingPortal } from "../lib/stripe.ts";
+import { runtimeLog } from "../lib/runtime-log.ts";
 
 import {
   cancelTesterSubscription,
@@ -13,14 +16,15 @@ import { getConfig } from "../config.ts";
 import {
   BillingProviderError,
   createStripeCheckoutSession,
-  createStripePortalSession,
+  getPortalCustomerId,
   getStripeCheckoutStatus,
   handleStripeWebhook,
 } from "../db/stripe-billing.ts";
 
 export const billingRouter = Router();
 
-const activeUser = [authenticate, requireRoles("USER", "MODERATOR", "ADMIN", "SUPER_ADMIN")] as const;
+const requireBillingRole = requireRoles("USER", "MODERATOR", "ADMIN", "SUPER_ADMIN");
+const activeUser = [authenticate, requireBillingRole] as const;
 const testerPlanCodes = new Set<TesterPlanCode>(["PREMIUM", "ULTIMATE"]);
 const testerIntervals = new Set<TesterBillingInterval>(["MONTH", "YEAR"]);
 
@@ -114,14 +118,41 @@ billingRouter.post("/checkout-session", ...activeUser, async (request, response,
   }
 });
 
-billingRouter.post("/portal-session", ...activeUser, async (request, response, next) => {
+function portalStage(stage: string): RequestHandler {
+  return (_request, response, next) => {
+    response.locals.billingStage = stage;
+    next();
+  };
+}
+
+billingRouter.post("/portal-session", portalStage("authenticate"), authenticate,
+  portalStage("authorize"), requireBillingRole, handlePortalSession);
+
+async function handlePortalSession(request: Request, response: Response, next: NextFunction) {
   try {
-    const portal = await createStripePortalSession(request.appUser!.id, requestOrigin(request));
+    response.locals.billingStage = "customer_lookup";
+    const customer = await getPortalCustomerId(request.appUser!.id);
+    response.locals.billingStage = "stripe_portal";
+    const portal = await openBillingPortal(getStripe(), customer, requestOrigin(request) ?? getConfig().frontendUrl);
     response.status(201).json({ portal });
   } catch (error) {
+    if (error instanceof Stripe.errors.StripeError) {
+      runtimeLog("error", "stripe_portal_failed", {
+        requestId: response.locals.requestId, stripeRequestId: error.requestId,
+        type: error.type, code: error.code, param: error.param, stripeStatus: error.statusCode,
+      });
+      if (error instanceof Stripe.errors.StripeConnectionError || error instanceof Stripe.errors.StripeRateLimitError) {
+        response.status(503).json({ error: "Stripe billing is temporarily unavailable. Please try again shortly." });
+      } else if (error.code === "resource_missing" && error.param === "customer") {
+        response.status(409).json({ error: "Your billing profile needs to be reconnected. Please contact support." });
+      } else {
+        response.status(502).json({ error: "Unable to open the Stripe billing portal. Please contact support if this continues." });
+      }
+      return;
+    }
     if (!providerError(response, error)) next(error);
   }
-});
+}
 
 billingRouter.get("/checkout-session/:sessionId", ...activeUser, async (request, response, next) => {
   try {

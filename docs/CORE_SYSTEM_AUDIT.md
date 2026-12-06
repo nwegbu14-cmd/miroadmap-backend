@@ -27,7 +27,7 @@ The audit removed product surfaces that claimed functionality without a persiste
 | Roadmap learning | Follow/unfollow, sequential progress, idempotent task completion, XP bonuses, version updates | Implemented and E2E verified |
 | Creator avatar | Roadmap creator identity resolves to the user's current profile image; anonymous attribution hides it | Implemented |
 | Individual billing | Premium/Ultimate monthly and yearly Checkout, trial, webhook reconciliation, portal, invoices | Implemented |
-| Stripe modes | Both `sk_test_...` and `sk_live_...` backend keys are accepted; publishable keys are rejected | Implemented and tested |
+| Stripe modes | Standard and restricted server keys support test and live mode. Publishable keys are rejected. | Implemented and tested |
 | Schools | $3,500 CAD for 120 seats routes into the verified partnership/sales workflow | Implemented as sales-led intake; seat activation remains an operational/admin process |
 | Support | Authenticated ticket submission, user history, admin queue, priority/status, admin reply, user notification/email | Implemented and E2E verified |
 | Roadmap requests | Public request form stores an admin-visible FEATURE_REQUEST instead of showing a false success state | Implemented |

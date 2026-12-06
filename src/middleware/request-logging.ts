@@ -27,6 +27,7 @@ export const logRequests: RequestHandler = (request, response, next) => {
       status,
       durationMs: Math.round(durationMs * 10) / 10,
       outcome,
+      ...(response.locals.billingStage && { billingStage: response.locals.billingStage }),
     });
   }
 

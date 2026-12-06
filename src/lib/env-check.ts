@@ -1,3 +1,5 @@
+import { getStripeMode } from "./stripe.ts";
+
 const localHost = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:|\/|$)/i;
 
 // Problems that would make production quietly misbehave (mail dropped, broken email links, rate limits off).
@@ -41,7 +43,7 @@ export function productionEnvWarnings(env: NodeJS.ProcessEnv): string[] {
   if (env.DISABLE_RATE_LIMITS === "1") {
     warnings.push("DISABLE_RATE_LIMITS is set: it is ignored in production, remove it");
   }
-  if (env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) {
+  if (getStripeMode(env) === "STRIPE_TEST") {
     warnings.push("STRIPE_SECRET_KEY is a test-mode key");
   }
   return warnings;
