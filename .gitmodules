@@ -1,0 +1,3 @@
+[submodule "miroadmap-schema"]
+	path = miroadmap-schema
+	url = https://github.com/davvvead/miroadmap-schema.git
