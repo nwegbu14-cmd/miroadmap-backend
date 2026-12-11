@@ -6,7 +6,6 @@ export type AccessSubscriptionStatus =
   | "COMPED";
 
 export const FREE_ACTIVE_FOLLOW_LIMIT = 1;
-export const FREE_CREATED_ROADMAP_LIMIT = 1;
 
 export function roadmapCountsTowardActiveFollowLimit(input: {
   status: string;
@@ -51,12 +50,10 @@ export function createdRoadmapLimit(input: {
   entitlementEnabled?: boolean | null;
   entitlementLimit?: number | null;
 }): number | null {
-  if (input.privileged) return null;
-  if (!subscriptionGrantsPlanAccess(input.subscriptionStatus)) {
-    return FREE_CREATED_ROADMAP_LIMIT;
-  }
+  if (input.privileged || !subscriptionGrantsPlanAccess(input.subscriptionStatus)) return null;
   if (input.entitlementEnabled !== true) {
-    return FREE_CREATED_ROADMAP_LIMIT;
+    // Preserve the existing fallback for paid plans without a creation entitlement.
+    return 1;
   }
   return typeof input.entitlementLimit === "number"
     ? Math.max(0, Math.trunc(input.entitlementLimit))

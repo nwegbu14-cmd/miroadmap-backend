@@ -16,7 +16,7 @@ The audit removed product surfaces that claimed functionality without a persiste
 | Roles | USER, MODERATOR, ADMIN, and SUPER_ADMIN access is enforced by backend middleware | Implemented and E2E verified |
 | Suspension | Admin restrictions, audit log, DB status, Supabase ban/unban, critical notification and email delivery record | Implemented; admin UI now calls the real endpoints |
 | Onboarding | Profile completion, Terms acceptance, then Privacy acceptance are required in order | Implemented and E2E verified |
-| Free roadmap creation | A standard free user may own one non-archived roadmap | Implemented with a per-user transactional lock to prevent concurrent quota bypass |
+| Free roadmap creation | A standard free user may create unlimited roadmaps | Implemented |
 | Paid roadmap creation | Active, trialing, or comped plans use `MAX_CREATED_ROADMAPS`; null means unlimited | Implemented |
 | Free follows | A standard free user may follow one active roadmap | Implemented and E2E verified |
 | Paid follows | Active, trialing, or comped plans use `MAX_ACTIVE_FOLLOWS`; null means unlimited | Implemented |
@@ -39,7 +39,7 @@ The audit removed product surfaces that claimed functionality without a persiste
 
 ## Audit fixes made
 
-- Enforced the advertised one-roadmap free-plan creation limit and returned `ROADMAP_CREATION_LIMIT_REACHED` on overflow.
+- Free accounts can create unlimited roadmaps and follow one available roadmap at a time.
 - Serialized finite creation-quota checks so simultaneous requests cannot exceed the limit.
 - Added coverage for free, finite paid, unlimited paid, canceled, trialing, comped, and privileged creation limits.
 - Enabled production Stripe live secret keys while retaining test-mode detection.

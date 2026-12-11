@@ -5,7 +5,6 @@ import {
   activeFollowLimit,
   createdRoadmapLimit,
   FREE_ACTIVE_FOLLOW_LIMIT,
-  FREE_CREATED_ROADMAP_LIMIT,
   roadmapCountsTowardActiveFollowLimit,
   subscriptionGrantsPlanAccess,
 } from "./entitlements.ts";
@@ -19,9 +18,12 @@ test("only active, trialing, and comped subscriptions grant paid access", () => 
   assert.equal(subscriptionGrantsPlanAccess(null), false);
 });
 
-test("free users can create one roadmap and paid entitlements can be finite or unlimited", () => {
-  assert.equal(createdRoadmapLimit({ privileged: false }), FREE_CREATED_ROADMAP_LIMIT);
-  assert.equal(createdRoadmapLimit({ privileged: false, subscriptionStatus: "CANCELED" }), 1);
+test("free users can create unlimited roadmaps and paid plans retain their creation limits", () => {
+  assert.equal(createdRoadmapLimit({ privileged: false }), null);
+  for (const subscriptionStatus of ["CANCELED", "PAST_DUE"] as const) {
+    assert.equal(createdRoadmapLimit({ privileged: false, subscriptionStatus, entitlementEnabled: true, entitlementLimit: 1 }), null);
+  }
+  assert.equal(createdRoadmapLimit({ privileged: false, subscriptionStatus: "ACTIVE", entitlementEnabled: false }), 1);
   assert.equal(createdRoadmapLimit({
     privileged: false,
     subscriptionStatus: "TRIALING",

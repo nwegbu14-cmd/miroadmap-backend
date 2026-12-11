@@ -25,8 +25,8 @@ export class RoadmapLearningError extends Error {
   }
 }
 
-async function userActiveFollowLimit(userId: string): Promise<number | null> {
-  const user = await db.orm.public.User
+async function userActiveFollowLimit(tables: typeof db.orm.public, userId: string): Promise<number | null> {
+  const user = await tables.User
     .select("role", "accountType")
     .first({ id: userId });
   if (!user) throw new RoadmapLearningError("User account not found", 404);
@@ -36,11 +36,11 @@ async function userActiveFollowLimit(userId: string): Promise<number | null> {
     || user.accountType === "DEMO";
   if (privileged) return null;
 
-  const subscription = await db.orm.public.Subscription
+  const subscription = await tables.Subscription
     .select("planId", "status")
     .first({ userId });
   const entitlement = subscription
-    ? await db.orm.public.PlanEntitlement
+    ? await tables.PlanEntitlement
         .select("limitBool", "limitInt")
         .first({ planId: subscription.planId, key: "MAX_ACTIVE_FOLLOWS" })
     : null;
@@ -53,13 +53,13 @@ async function userActiveFollowLimit(userId: string): Promise<number | null> {
   });
 }
 
-async function activeAccessibleFollowCount(userId: string): Promise<number> {
-  const follows = await db.orm.public.RoadmapFollow
+async function activeAccessibleFollowCount(tables: typeof db.orm.public, userId: string): Promise<number> {
+  const follows = await tables.RoadmapFollow
     .select("roadmapId")
     .where({ userId })
     .all();
   const roadmaps = await Promise.all(follows.map((follow) => (
-    db.orm.public.Roadmap
+    tables.Roadmap
       .select(
         "status",
         "visibility",
@@ -298,56 +298,59 @@ export async function getRoadmapLearningState(
 export async function followRoadmap(userId: string, identifier: string) {
   await connectDatabase();
   const roadmap = await resolvePublishedRoadmap(identifier);
-  const existingFollow = await db.orm.public.RoadmapFollow
-    .select("versionId")
-    .first({ userId, roadmapId: roadmap.id });
-  const existingProgress = await db.orm.public.RoadmapProgress
-    .select("versionId")
-    .first({ userId, roadmapId: roadmap.id });
-  if (!existingFollow) {
-    const limit = await userActiveFollowLimit(userId);
-    if (limit !== null) {
-      const activeFollowCount = await activeAccessibleFollowCount(userId);
-      if (activeFollowCount >= limit) {
-        throw new RoadmapLearningError(
-          "Your Free plan includes 1 active roadmap. Unfollow your current roadmap or upgrade for unlimited follows.",
-          402,
-          "FOLLOW_LIMIT_REACHED",
-        );
+  await db.transaction(async (tx) => {
+    // Competing follows must check the available slot after the previous follow commits.
+    await tx.query(db.raw.sql`
+      SELECT "id"::text AS "id" FROM "public"."user" WHERE "id" = ${userId}::uuid FOR UPDATE
+    `.returnsRow({ id: "pg/text@1" }).build());
+    const existingFollow = await tx.orm.public.RoadmapFollow
+      .select("versionId")
+      .first({ userId, roadmapId: roadmap.id });
+    const existingProgress = await tx.orm.public.RoadmapProgress
+      .select("versionId")
+      .first({ userId, roadmapId: roadmap.id });
+    if (!existingFollow) {
+      const limit = await userActiveFollowLimit(tx.orm.public, userId);
+      if (limit !== null) {
+        const activeFollowCount = await activeAccessibleFollowCount(tx.orm.public, userId);
+        if (activeFollowCount >= limit) {
+          throw new RoadmapLearningError(
+            "Your Free plan includes 1 active roadmap. Unfollow your current roadmap or upgrade for unlimited follows.",
+            402,
+            "FOLLOW_LIMIT_REACHED",
+          );
+        }
       }
     }
-  }
-  if (!existingFollow || !existingProgress) {
+    if (existingFollow && existingProgress) return;
     const versionId = existingProgress?.versionId
       ?? existingFollow?.versionId
       ?? roadmap.publishedVersionId;
-    const firstStep = await db.orm.public.RoadmapStep
+    const firstStep = await tx.orm.public.RoadmapStep
       .select("id")
       .where({ versionId })
       .orderBy((step) => step.position.asc())
       .first();
 
-    await db.transaction(async (tx) => {
-      if (!existingFollow) {
-        await tx.orm.public.RoadmapFollow.create({ userId, roadmapId: roadmap.id, versionId });
-      }
-      if (!existingProgress) {
-        await tx.orm.public.RoadmapProgress.create({
-          userId,
-          roadmapId: roadmap.id,
-          versionId,
-          currentStepId: firstStep?.id ?? null,
-        });
-      }
-      if (!existingFollow) {
-        await tx.orm.public.UserActivity.create({
-          userId,
-          action: "ROADMAP_FOLLOWED",
-          metadata: { roadmapId: roadmap.id, versionId },
-        });
-      }
-    });
-  }
+    if (!existingFollow) {
+      await tx.orm.public.RoadmapFollow.create({ userId, roadmapId: roadmap.id, versionId });
+    }
+    if (!existingProgress) {
+      await tx.orm.public.RoadmapProgress.create({
+        userId,
+        roadmapId: roadmap.id,
+        versionId,
+        currentStepId: firstStep?.id ?? null,
+      });
+    }
+    if (!existingFollow) {
+      await tx.orm.public.UserActivity.create({
+        userId,
+        action: "ROADMAP_FOLLOWED",
+        metadata: { roadmapId: roadmap.id, versionId },
+      });
+    }
+  });
   return getRoadmapLearningState(userId, roadmap.id);
 }
 
